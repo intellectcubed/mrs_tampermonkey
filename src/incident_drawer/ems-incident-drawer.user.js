@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         EMS Incident Drawer
 // @namespace    http://tampermonkey.net/
-// @version      1.5.1
+// @version      1.5.2
 // @description  EMS Incident drawer with Supabase integration
 // @author       You
 // @match        https://example.com/*
@@ -420,6 +420,7 @@
                 </div>
 
                 <button id="ems-select-btn" class="ems-btn ems-btn-primary ems-btn-large">Select This Incident</button>
+                <div id="ems-select-status" class="ems-select-status"></div>
             </div>
         `;
     }
@@ -614,6 +615,12 @@
             window.dispatchEvent(event);
             console.log('[EMS Drawer] Incident selected and event dispatched:', incidentData);
 
+            // Acknowledge the selection below the button
+            const statusEl = document.getElementById('ems-select-status');
+            if (statusEl) {
+                statusEl.textContent = 'Selected';
+            }
+
             // Drawer stays open after selection; it closes only via the X button or the Incidents toggle
         });
     }
@@ -741,6 +748,14 @@
 
             .ems-btn-secondary:hover:not(:disabled) {
                 background: #e0e0e0;
+            }
+
+            .ems-select-status {
+                margin-top: 10px;
+                font-size: 14px;
+                font-weight: 600;
+                color: #1e7e34;
+                text-align: center;
             }
 
             .ems-btn-large {
