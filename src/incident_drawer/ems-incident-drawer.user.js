@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         EMS Incident Drawer
 // @namespace    http://tampermonkey.net/
-// @version      1.4.9
+// @version      1.5.1
 // @description  EMS Incident drawer with Supabase integration
 // @author       You
 // @match        https://example.com/*
@@ -26,7 +26,7 @@
 
     // ==================== STATE MANAGEMENT ====================
     let supabaseClient;
-    let currentView = 'login';
+    let currentView = null;
     let currentIncident = null;
     let incidents = [];
     let currentPage = 0;
@@ -43,7 +43,6 @@
         constructor(url, anonKey) {
             this.url = url;
             this.anonKey = anonKey;
-            this.authToken = null;
         }
 
         async request(endpoint, options = {}) {
@@ -53,10 +52,6 @@
                 ...options.headers
             };
 
-            if (this.authToken) {
-                headers['Authorization'] = `Bearer ${this.authToken}`;
-            }
-
             return new Promise((resolve, reject) => {
                 GM_xmlhttpRequest({
                     method: options.method || 'GET',
@@ -65,19 +60,6 @@
                     data: options.body ? JSON.stringify(options.body) : undefined,
                     onload: (response) => {
                         try {
-                            // Check for JWT expiration (401 Unauthorized)
-                            if (response.status === 401) {
-                                console.log('JWT expired, logging out...');
-                                GM_deleteValue('ems:session');
-                                this.authToken = null;
-                                // Navigate to login if we're not already there
-                                if (currentView !== 'login') {
-                                    navigateTo('login');
-                                }
-                                resolve({ data: null, error: { message: 'Session expired' }, responseHeaders: response.responseHeaders });
-                                return;
-                            }
-
                             const data = JSON.parse(response.responseText);
                             if (response.status >= 400) {
                                 resolve({ data: null, error: data, responseHeaders: response.responseHeaders });
@@ -92,39 +74,6 @@
                 });
             });
         }
-
-        auth = {
-            signInWithPassword: async ({ email, password }) => {
-                const result = await this.request('/auth/v1/token?grant_type=password', {
-                    method: 'POST',
-                    body: { email, password }
-                });
-
-                if (result.data && result.data.access_token) {
-                    this.authToken = result.data.access_token;
-                    return {
-                        data: {
-                            session: {
-                                access_token: result.data.access_token,
-                                refresh_token: result.data.refresh_token,
-                                user: result.data.user
-                            }
-                        },
-                        error: null
-                    };
-                }
-
-                return result;
-            },
-
-            setSession: async (session) => {
-                if (session && session.access_token) {
-                    this.authToken = session.access_token;
-                    return { data: { session }, error: null };
-                }
-                return { data: null, error: new Error('Invalid session') };
-            }
-        };
 
         from(table) {
             return new SupabaseQueryBuilder(this, table);
@@ -223,44 +172,6 @@
         console.log('Supabase REST client initialized');
     }
 
-    // ==================== AUTHENTICATION ====================
-    async function checkSession() {
-        const sessionData = GM_getValue('ems:session');
-        if (!sessionData) return false;
-
-        try {
-            const { data, error } = await supabaseClient.auth.setSession(sessionData);
-            if (error) {
-                GM_deleteValue('ems:session');
-                return false;
-            }
-            return true;
-        } catch (e) {
-            GM_deleteValue('ems:session');
-            return false;
-        }
-    }
-
-    async function login(email, password) {
-        try {
-            const { data, error } = await supabaseClient.auth.signInWithPassword({
-                email: email,
-                password: password
-            });
-
-            if (error) {
-                alert('Login failed: ' + error.message);
-                return false;
-            }
-
-            GM_setValue('ems:session', data.session);
-            return true;
-        } catch (e) {
-            alert('Login error: ' + e.message);
-            return false;
-        }
-    }
-
     // ==================== DATA FETCHING ====================
     async function fetchIncidents(page = 0, filters = {}) {
         const from = page * PAGE_SIZE;
@@ -338,28 +249,6 @@
                         100% { transform: rotate(360deg); }
                     }
                 </style>
-            </div>
-        `;
-    }
-
-    function renderLoginView() {
-        return `
-            <div class="ems-login-container">
-                <div class="ems-login-card">
-                    <h2>EMS Incident Manager</h2>
-                    <p>Please log in to continue</p>
-                    <form id="ems-login-form">
-                        <div class="ems-form-group">
-                            <label for="ems-email">Email</label>
-                            <input type="email" id="ems-email" name="ems-drawer-email" required autocomplete="section-ems-drawer username">
-                        </div>
-                        <div class="ems-form-group">
-                            <label for="ems-password">Password</label>
-                            <input type="password" id="ems-password" name="ems-drawer-password" required autocomplete="section-ems-drawer current-password">
-                        </div>
-                        <button type="submit" class="ems-btn ems-btn-primary">Login</button>
-                    </form>
-                </div>
             </div>
         `;
     }
@@ -575,10 +464,6 @@
             case 'loading':
                 content.innerHTML = renderLoadingView();
                 break;
-            case 'login':
-                content.innerHTML = renderLoginView();
-                attachLoginHandlers();
-                break;
             case 'list':
                 content.innerHTML = renderIncidentListView();
                 attachListHandlers();
@@ -629,20 +514,6 @@
     }
 
     // ==================== EVENT HANDLERS ====================
-    function attachLoginHandlers() {
-        const form = document.getElementById('ems-login-form');
-        form.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const email = document.getElementById('ems-email').value;
-            const password = document.getElementById('ems-password').value;
-
-            const success = await login(email, password);
-            if (success) {
-                navigateTo('list');
-            }
-        });
-    }
-
     function attachListHandlers() {
         const searchBtn = document.getElementById('ems-search-btn');
         const clearBtn = document.getElementById('ems-clear-btn');
@@ -743,8 +614,7 @@
             window.dispatchEvent(event);
             console.log('[EMS Drawer] Incident selected and event dispatched:', incidentData);
 
-            // Close the drawer immediately (no alert)
-            toggleDrawer();
+            // Drawer stays open after selection; it closes only via the X button or the Incidents toggle
         });
     }
 
@@ -809,37 +679,6 @@
                 padding: 12px;
                 background: #ffffff;
                 opacity: 1;
-            }
-
-            /* Login View */
-            .ems-login-container {
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                min-height: 100vh;
-                background: #ffffff;
-            }
-
-            .ems-login-card {
-                background: #ffffff;
-                padding: 32px;
-                border-radius: 8px;
-                border: 1px solid #e0e0e0;
-                box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-                max-width: 320px;
-                width: 100%;
-            }
-
-            .ems-login-card h2 {
-                margin: 0 0 8px 0;
-                font-size: 20px;
-                color: #1a1a1a;
-            }
-
-            .ems-login-card p {
-                margin: 0 0 24px 0;
-                color: #666;
-                font-size: 14px;
             }
 
             /* Form Elements */
@@ -1110,29 +949,26 @@
                 toggleDrawer();
             });
 
-            // Listen for drawer open requests via custom events
+            // Incidents button toggles the drawer: open if closed, close if open
             window.addEventListener('ems:openDrawer', async function() {
-                console.log('[EMS Drawer] Received openDrawer event');
+                console.log('[EMS Drawer] Received openDrawer (toggle) event');
                 const drawer = document.getElementById('ems-drawer');
-                if (drawer && !drawer.classList.contains('ems-drawer-open')) {
-                    // Open drawer immediately
+                if (!drawer) return;
+
+                if (drawer.classList.contains('ems-drawer-open')) {
                     toggleDrawer();
-
-                    // Show loading spinner
-                    await navigateTo('loading');
-
-                    // Check session and navigate to appropriate view in the background
-                    const hasSession = await checkSession();
-                    if (hasSession) {
-                        await navigateTo('list');
-                    } else {
-                        await navigateTo('login');
-                    }
+                    return;
                 }
-            });
 
-            // Initialize with login view (but don't show the drawer yet)
-            await navigateTo('login');
+                // Open drawer immediately
+                toggleDrawer();
+
+                // Show loading spinner
+                await navigateTo('loading');
+
+                // Show the incident list directly (no login required)
+                await navigateTo('list');
+            });
         } catch (error) {
             console.error('Initialization error:', error);
             alert('Failed to initialize EMS Incident Manager: ' + error.message);

@@ -5,13 +5,7 @@ nav_order: 3
 
 # Incident Drawer User Guide
 
-## Logging In
-
-When you first click the **Incidents** button, you'll need to log in to the incident manager (see the Administrator for userId/password). The login screen appears directly in the incident drawer - no popup will appear.
-
-![Incident login](images/drawer_login.png)
-
-**Note**: If your session expires while using the tool, the login screen will appear in the drawer the next time you open it. You will not see any popup alerts.
+Clicking the **Incidents** button opens the incident drawer directly and shows the latest incidents. No login is required.
 
 ### Incident list
 ![Incident Drawer](images/drawer_incident_list.png)
@@ -38,5 +32,7 @@ If you see your incident in the list, click on it to view the incident detail pa
 If this is the incident that you are working on, press the "Select" button at the bottom, otherwise, press the "Back to incidents" link at the top of the page to go back to the list.
 
 
-## Once you select an incident, the drawer will close and the incident number will appear in the toolbar's incident display field
+## Once you select an incident, the incident number will appear in the toolbar's incident display field. The drawer stays open after you select an incident.
+
+To close the drawer, press the **×** button at the top right, or click the **Incidents** button again (it works as a toggle).
 

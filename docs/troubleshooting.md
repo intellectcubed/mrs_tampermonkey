@@ -13,9 +13,8 @@ If the Times or Address buttons remain grayed out:
 3. The incident may not contain the required data - try selecting a different incident
 4. Reload the page and select the incident again
 
-### Session Expired
+### Incidents Not Loading
 
-If your session expires:
-1. Click the **Incidents** button
-2. The login screen will appear in the drawer
-3. Log in again - your work on the form is not affected
+If the incident list is empty or fails to load:
+1. Click the **Incidents** button again
+2. Reload the page if it still does not load - your work on the form is not affected
